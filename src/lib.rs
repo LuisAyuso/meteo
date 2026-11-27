@@ -275,6 +275,18 @@ fn open(cx: &mut EventCx, h: Handle<Ui>, cities: &'static [City], i: usize) {
     });
 }
 
+/// Side padding of table rows: `list_item`'s 16 px doesn't leave a day row
+/// room on a 384 dp phone.
+const ROW_PAD: f32 = 8.0;
+
+/// Which page the panel shows: the country, a region or a city.
+fn view_key(ui: &Ui) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (ui.country, ui.region, ui.city).hash(&mut h);
+    h.finish()
+}
+
 /// Up one level: from a city to its region's table, from there to the country.
 fn back(u: &mut Ui) {
     if u.city.is_some() {
@@ -370,7 +382,7 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
             .filter(|&&i| ui.region.is_none_or(|r| cities[i].region == r))
             .map(|&i| {
                 let row = city_row(cities[i].name, &forecasts[i], icons);
-                let b = button(row).list_item();
+                let b = button(row).list_item().padding_xy(ROW_PAD, 10.0);
                 b.on_click(move |cx| open(cx, h, cities, i)).into()
             })
             .collect(),
@@ -394,7 +406,9 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
     }
     rows.extend([
         row(head).gap(4.0).align(AlignItems::CENTER).into(),
-        scroll(column(list).gap(4.0)).grow(1.0).into(),
+        // Keyed by view, so a city opens at the top rather than where its
+        // region's list was scrolled to.
+        Element::from(scroll(column(list).gap(4.0)).grow(1.0)).key(view_key(ui)),
         text(country.credit).size(11.0).color(MUTED).into(),
     ]);
     // Edge to edge: the map runs under the status bar, the panel under the
@@ -495,6 +509,7 @@ fn wind_cells(w: forecast::Wind, icons: &Icons, unit: &str, width: f32) -> [Elem
             .size(13.0)
             .color(MUTED)
             .width(width)
+            .shrink(0.0)
             .into(),
     ]
 }
@@ -537,13 +552,19 @@ fn days(
     let mut out = Vec::new();
     for d in days {
         let (day, is_open) = (d.day, open == Some(d.day));
-        let mut cells = vec![text(day_name(d.day, words)).color(INK).width(64.0).into()];
+        // Bold while its hours are open; wide enough for "Mañana" in bold.
+        let name = (text(day_name(d.day, words)).color(INK))
+            .emphasized(is_open)
+            .width(70.0);
+        let mut cells = vec![name.shrink(0.0).into()];
         cells.extend(day_cells(d, icons));
+        // The arrow and speed say wind without the icon, which a 360 dp
+        // phone has no room for; the hours keep it.
         if let Some(w) = d.wind {
-            cells.extend(wind_cells(w, icons, "", 28.0));
+            cells.extend(wind_cells(w, icons, "", 28.0).into_iter().skip(1));
         }
-        let r = row(cells).gap(8.0).align(AlignItems::CENTER);
-        let b = button(r).list_item();
+        let r = row(cells).gap(6.0).align(AlignItems::CENTER);
+        let b = button(r).list_item().padding_xy(ROW_PAD, 10.0);
         let b = if is_open { b.color(TINT) } else { b };
         out.push(
             b.on_click(move |cx| {
@@ -580,12 +601,17 @@ fn day_cells(d: &Day, icons: &Icons) -> [Element; 4] {
             .size(22.0)
             .color(INK)
             .into(),
+        // Fixed columns don't shrink: on a narrow phone the name gives way.
         text(format!("{}° / {}°", deg(d.max), deg(d.min)))
             .color(INK)
             .width(80.0)
+            .shrink(0.0)
             .into(),
         icon(&icons.droplets).size(14.0).color(ACCENT).into(),
-        text(&d.rain).size(13.0).color(MUTED).width(50.0).into(),
+        (text(&d.rain).size(13.0).color(MUTED))
+            .width(50.0)
+            .shrink(0.0)
+            .into(),
     ]
 }
 
@@ -605,13 +631,14 @@ fn hours(hourly: Option<&forecast::Hourly>, day: i64, icons: &Icons, words: &Wor
                     } else {
                         String::new()
                     };
-                    let rain = text(mm).size(13.0).color(ACCENT).width(52.0);
+                    let rain = text(mm).size(13.0).color(ACCENT).width(52.0).shrink(0.0);
                     let drop = ACCENT.alpha(if wet { 1.0 } else { 0.0 });
                     let mut cells = vec![
                         text(format!("{:02}:00", h.hour))
                             .size(13.0)
                             .color(MUTED)
                             .width(48.0)
+                            .shrink(0.0)
                             .into(),
                         icon(&icons.sky[h.sky as usize])
                             .size(18.0)
@@ -626,12 +653,12 @@ fn hours(hourly: Option<&forecast::Hourly>, day: i64, icons: &Icons, words: &Wor
                     ];
                     if let Some(c) = h.chance {
                         let c = text(format!("{c:.0} %")).size(13.0).color(MUTED);
-                        cells.push(c.width(40.0).into());
+                        cells.push(c.width(40.0).shrink(0.0).into());
                     }
                     if let Some(w) = h.wind {
                         cells.extend(wind_cells(w, icons, " km/h", 56.0));
                     }
-                    row(cells).gap(8.0).align(AlignItems::CENTER).into()
+                    row(cells).gap(6.0).align(AlignItems::CENTER).into()
                 })
                 .collect();
             if rows.is_empty() {

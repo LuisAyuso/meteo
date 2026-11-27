@@ -256,18 +256,22 @@ fn aemet_get(path: &str) -> Result<Vec<u8>, String> {
         if STORE.throttled.swap(throttled, Ordering::Relaxed) != throttled {
             STORE.notifier.notify();
         }
-        use ureq::Error::{ConnectionFailed, HostNotFound, Io, Timeout};
+        use ureq::Error::{ConnectionFailed, HostNotFound, Io, StatusCode, Timeout};
+        // The batches are megabytes, so a phone's connection may drop
+        // mid-way, and AEMET answers 500 now and then, mostly while
+        // throttling: worth a few tries.
+        let transient = matches!(
+            r,
+            Err(Io(_) | Timeout(_) | ConnectionFailed | HostNotFound | StatusCode(500..=599))
+        );
         match r {
             // AEMET's limit is per minute and it says to try again the next one.
             Err(_) if throttled => std::thread::sleep(Duration::from_secs(61)),
-            // The batches are megabytes; a phone's connection may drop mid-way.
-            Err(Io(_) | Timeout(_) | ConnectionFailed | HostNotFound) if dropped < 4 => {
+            Err(_) if transient && dropped < 4 => {
                 dropped += 1;
                 std::thread::sleep(Duration::from_secs(2 << dropped));
             }
-            Err(e @ (Io(_) | Timeout(_) | ConnectionFailed | HostNotFound)) => {
-                return Err(format!("Sin conexión con AEMET ({e})"));
-            }
+            Err(e) if transient => return Err(format!("AEMET no responde ({e})")),
             r => return r.map_err(|e| e.to_string()),
         }
     }
