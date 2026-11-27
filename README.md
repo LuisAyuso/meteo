@@ -1,19 +1,20 @@
 # meteo
 
 Daily and hourly forecasts for Spain and Austria on a map of their regions,
-built with dfui and dfui-map. Phone-shaped: the map takes the top third, the
+built with [dfui](https://github.com/LuisAyuso/dfui) and dfui-map, checked
+out next to this repo (`../dfui`). Phone-shaped: the map takes the top third, the
 forecast table the rest.
 
 ```sh
-cargo run -p meteo --release
-cargo apk run -p meteo --lib --release   # Android, see docs/android.md
+cargo run --release
+cargo apk run --lib --release   # Android, see dfui's docs/android.md
 ```
 
 It opens on Tirol. The country shows its regional capitals; tap one (on the map or in the
 table) and the map zooms to its region and shows the region's other cities.
 Tap a city for its days, a day for its hours, and the back arrow to go up. Spain needs a free AEMET OpenData key
 (<https://opendata.aemet.es/centrodedescargas/altaUsuario>), built in from
-`meteo/aemet.key` (git-ignored) or given as `AEMET_API_KEY` at run time;
+`aemet.key` (git-ignored) or given as `AEMET_API_KEY` at run time;
 without it the Spanish cities show the error and Austria still works.
 
 ## Data
@@ -30,6 +31,6 @@ without it the Spanish cities show the error and Austria still works.
   and AT in `assets/*.geojson`. The Canary Islands are moved next to the
   peninsula.
 - Icons: [Lucide](https://lucide.dev) 1.82.0 (ISC), converted with
-  `cargo run -p svg2path -- <svg dir> meteo/assets/icons/`.
+  `cargo run -p svg2path -- <svg dir> ../meteo/assets/icons/` in dfui.
 
 Map units are km, not dfui-map's metres: its tiles are sized for cities.

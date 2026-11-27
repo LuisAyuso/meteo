@@ -6,8 +6,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
-dfui.workspace = true
-dfui-map = { path = "../map" }
+dfui = { path = "../dfui" }
+dfui-map = { path = "../dfui/map" }
 serde_json = "1"
 flate2 = "1"
 ureq = "3.5"
@@ -35,3 +35,10 @@ icon = "@mipmap/ic_launcher"
 
 [[package.metadata.android.uses_permission]]
 name = "android.permission.INTERNET"
+
+# A little optimization for the app, a lot for dependencies, as in dfui.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
