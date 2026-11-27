@@ -552,10 +552,7 @@ fn days(
     let mut out = Vec::new();
     for d in days {
         let (day, is_open) = (d.day, open == Some(d.day));
-        // Bold while its hours are open; wide enough for "Mañana" in bold.
-        let name = (text(day_name(d.day, words)).color(INK))
-            .emphasized(is_open)
-            .width(70.0);
+        let name = text(day_name(d.day, words)).color(INK).width(64.0);
         let mut cells = vec![name.shrink(0.0).into()];
         cells.extend(day_cells(d, icons));
         // The arrow and speed say wind without the icon, which a 360 dp
