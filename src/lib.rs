@@ -332,7 +332,7 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
     let chips = icons.clone();
     let m = map(&place.data)
         .fit(fit)
-        .on_tap(move |cx, p, px_per_km| {
+        .on_tap_scaled(move |cx, p, px_per_km| {
             let d = |i: usize| (points[i][0] - p[0]).hypot(points[i][1] - p[1]);
             let near = taps.iter().copied().min_by(|&a, &b| d(a).total_cmp(&d(b)));
             if let Some(i) = near.filter(|&i| d(i) * px_per_km < REACH_PX) {
