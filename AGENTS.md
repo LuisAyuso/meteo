@@ -1,17 +1,17 @@
 # Working on meteo
 
-A weather app on [dfui](https://github.com/LuisAyuso/dfui) and dfui-map,
-checked out next to this repo at `../dfui`. `README.md` covers the data
-sources and how to run it.
+A weather app on the [dfui](https://github.com/LuisAyuso/dfui) and dfui-map
+crates from crates.io. `README.md` covers the data sources and how to run it.
 
 ## Before writing UI code
 
-dfui likely has it. Look up what you need in `../dfui/docs/api.md` (every
-public function, method and type, one line each) before writing a helper,
-a layout workaround or a widget, then read the item's docs in
-`../dfui/src`. If dfui lacks it, or its docs hid it, note that in
-`../dfui/TODO.md` (under "Findings from a fifth app") rather than only
-working around it here.
+dfui likely has it. Look up what you need in dfui's
+[API index](https://github.com/LuisAyuso/dfui/blob/main/docs/api.md) (every
+public function, method and type, one line each; `../dfui/docs/api.md` in a
+local checkout) before writing a helper, a layout workaround or a widget,
+then read the item's docs on docs.rs or in the crate's source. If dfui lacks
+it, or its docs hid it, note that in dfui's `TODO.md` (under "Findings from
+a fifth app") rather than only working around it here.
 
 ## Layout
 

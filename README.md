@@ -1,9 +1,9 @@
 # meteo
 
 Daily and hourly forecasts for Spain and Austria on a map of their regions,
-built with [dfui](https://github.com/LuisAyuso/dfui) and dfui-map, checked
-out next to this repo (`../dfui`). Phone-shaped: the map takes the top third, the
-forecast table the rest.
+built with the [dfui](https://github.com/LuisAyuso/dfui) and dfui-map
+crates. Phone-shaped: the map takes the top third, the forecast table the
+rest.
 
 ```sh
 cargo run --release
