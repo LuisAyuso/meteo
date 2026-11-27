@@ -5,7 +5,6 @@
 mod cities;
 mod forecast;
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
@@ -14,10 +13,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use dfui::path::Point;
 use dfui::taffy::AlignItems;
 use dfui::widgets::{
-    Styled, backdrop, button, column, icon, icon_button, row, scroll, segmented, stateful_with,
-    text, wait_bar, watch,
+    Styled, backdrop, button, column, icon, icon_button, on_back, row, scroll, segmented,
+    stateful_with, text, wait_bar, watch,
 };
-use dfui::{App, Color, Element, EventCx, Font, Handle, PaintCx, Rect, Shape};
+use dfui::{App, Color, Element, EventCx, Font, Handle, PaintCx, Placer, Rect, Shape};
 use dfui_map::{MapBuilder, MapData, map};
 use serde_json::Value;
 
@@ -309,8 +308,7 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
         .copied()
         .unwrap_or(place.bounds);
 
-    let px_per_km = Rc::new(Cell::new(1.0));
-    let (scale, points, taps) = (px_per_km.clone(), place.cities.clone(), shown.clone());
+    let (points, taps) = (place.cities.clone(), shown.clone());
     let marks: Vec<Mark> = (shown.iter())
         .map(|&i| Mark {
             at: place.cities[i],
@@ -322,17 +320,14 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
     let chips = icons.clone();
     let m = map(&place.data)
         .fit(fit)
-        .on_tap(move |cx, p| {
+        .on_tap(move |cx, p, px_per_km| {
             let d = |i: usize| (points[i][0] - p[0]).hypot(points[i][1] - p[1]);
             let near = taps.iter().copied().min_by(|&a, &b| d(a).total_cmp(&d(b)));
-            if let Some(i) = near.filter(|&i| d(i) * scale.get() < REACH_PX) {
+            if let Some(i) = near.filter(|&i| d(i) * px_per_km < REACH_PX) {
                 open(cx, h, cities, i);
             }
         })
-        .overlay(move |cx, to_px| {
-            px_per_km.set(to_px([1.0, 0.0])[0] - to_px([0.0, 0.0])[0]);
-            draw_marks(cx, &marks, &chips, to_px);
-        });
+        .overlay(move |cx, to_px| draw_marks(cx, &marks, &chips, to_px));
 
     let tabs = segmented(COUNTRIES.iter().map(|c| c.name), ui.country).on_change(move |cx, i| {
         cx.update(h, move |u: &mut Ui| {
@@ -351,6 +346,8 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
     if ui.region.is_some() {
         let b = icon_button(&icons.back).color(INK);
         head.push(b.on_click(move |cx| cx.update(h, back)).into());
+        // Android's back goes up a level too, instead of closing the app.
+        head.push(on_back(move |cx| cx.update(h, back)).into());
     }
     head.push(
         column([
@@ -373,7 +370,7 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
             .filter(|&&i| ui.region.is_none_or(|r| cities[i].region == r))
             .map(|&i| {
                 let row = city_row(cities[i].name, &forecasts[i], icons);
-                let b = button(row).flat().color(Color::WHITE).fill_width();
+                let b = button(row).list_item();
                 b.on_click(move |cx| open(cx, h, cities, i)).into()
             })
             .collect(),
@@ -400,12 +397,13 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
         scroll(column(list).gap(4.0)).grow(1.0).into(),
         text(country.credit).size(11.0).color(MUTED).into(),
     ]);
-    let panel = column(rows).gap(10.0).padding(12.0).bg(Color::WHITE);
     // Edge to edge: the map runs under the status bar, the panel under the
     // navigation bar with its content kept clear of it.
-    let bottom = dfui::insets()[2];
-    let mut panel = panel.height(0.0).grow(2.0);
-    panel.style_mut().padding.bottom = dfui::taffy::LengthPercentage::length(12.0 + bottom);
+    let panel = (column(rows).gap(10.0).padding(12.0))
+        .padding_bottom(12.0 + dfui::insets()[2])
+        .bg(Color::WHITE)
+        .height(0.0)
+        .grow(2.0);
     backdrop(
         column([
             // Keyed so each country keeps its own pan and zoom.
@@ -432,7 +430,7 @@ fn draw_marks(cx: &mut PaintCx, marks: &[Mark], icons: &Icons, to_px: &dyn Fn(Po
     let mut order: Vec<&Mark> = marks.iter().collect();
     order.sort_by_key(|m| !m.selected);
     // Chips where they fit; the crowded-out marks as dots, except under a chip.
-    let mut taken: Vec<Rect> = Vec::new();
+    let mut placer = Placer::new();
     let (mut chips, mut dots) = (Vec::new(), Vec::new());
     for m in order {
         let [x, y] = to_px(m.at);
@@ -440,15 +438,13 @@ fn draw_marks(cx: &mut PaintCx, marks: &[Mark], icons: &Icons, to_px: &dyn Fn(Po
         let chip = Rect::new(x - w / 2.0, y - 13.0, w, 26.0);
         let name_h = if m.name.is_some() { 14.0 } else { 0.0 };
         let space = Rect::new(chip.x, chip.y, chip.w, chip.h + name_h);
-        if taken.iter().any(|t| overlaps(t, &space)) {
-            dots.push(Rect::new(x - 3.0, y - 3.0, 6.0, 6.0));
-        } else {
-            taken.push(space);
-            chips.push((m, x, chip));
+        match placer.place([space]) {
+            Some(_) => chips.push((m, x, chip)),
+            None => dots.push(Rect::new(x - 3.0, y - 3.0, 6.0, 6.0)),
         }
     }
     for d in dots {
-        if !taken.iter().any(|t| overlaps(t, &d)) {
+        if placer.is_free(&d) {
             cx.fill(d, 3.0, INK);
         }
     }
@@ -486,10 +482,6 @@ fn draw_marks(cx: &mut PaintCx, marks: &[Mark], icons: &Icons, to_px: &dyn Fn(Po
     }
 }
 
-fn overlaps(a: &Rect, b: &Rect) -> bool {
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-}
-
 /// The wind: an arrow the way it blows, none when calm, and its speed in
 /// km/h, followed by `unit`, in a column `width` wide.
 fn wind_cells(w: forecast::Wind, icons: &Icons, unit: &str, width: f32) -> [Element; 3] {
@@ -514,7 +506,7 @@ fn deg(t: f32) -> f32 {
 
 /// A row of the cities table: name, today's sky, high and low, rain.
 fn city_row(name: &str, f: &Option<forecast::Forecast>, icons: &Icons) -> Element {
-    let mut cells: Vec<Element> = vec![text(name).color(INK).grow(1.0).into()];
+    let mut cells: Vec<Element> = vec![text(name).color(INK).max_lines(1).grow(1.0).into()];
     match f {
         None => cells.push(text("…").color(MUTED).into()),
         Some(Err(_)) => cells.push(text("–").color(MUTED).into()),
@@ -524,11 +516,7 @@ fn city_row(name: &str, f: &Option<forecast::Forecast>, icons: &Icons) -> Elemen
             }
         }
     }
-    row(cells)
-        .gap(10.0)
-        .align(AlignItems::CENTER)
-        .fill_width()
-        .into()
+    row(cells).gap(10.0).align(AlignItems::CENTER).into()
 }
 
 /// A city's days, each opening its hours.
@@ -554,11 +542,9 @@ fn days(
         if let Some(w) = d.wind {
             cells.extend(wind_cells(w, icons, "", 28.0));
         }
-        let r = row(cells).gap(8.0).align(AlignItems::CENTER).fill_width();
-        let b = button(r)
-            .flat()
-            .fill_width()
-            .color(if is_open { TINT } else { Color::WHITE });
+        let r = row(cells).gap(8.0).align(AlignItems::CENTER);
+        let b = button(r).list_item();
+        let b = if is_open { b.color(TINT) } else { b };
         out.push(
             b.on_click(move |cx| {
                 cx.update(h, move |u: &mut Ui| {
