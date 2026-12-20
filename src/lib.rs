@@ -341,14 +341,12 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
         })
         .overlay(move |cx, to_px| draw_marks(cx, &marks, &chips, to_px));
 
-    let tabs = segmented(COUNTRIES.iter().map(|c| c.name), ui.country).on_change(move |cx, i| {
-        cx.update(h, move |u: &mut Ui| {
-            *u = Ui {
-                country: i,
-                ..Ui::default()
-            }
-        })
-    });
+    let tabs = segmented(COUNTRIES.iter().map(|c| c.name), ui.country).on_change(h.set(|ui, v| {
+        *ui = Ui {
+            country: v,
+            ..Ui::default()
+        }
+    }));
     let (title, subtitle) = match (ui.city, ui.region) {
         (Some(i), _) => (cities[i].name, cities[i].region),
         (None, Some(r)) => (r, country.words.cities),
@@ -357,9 +355,9 @@ fn screen(place: &Place, icons: &Rc<Icons>, ui: &Ui, h: Handle<Ui>) -> Element {
     let mut head: Vec<Element> = Vec::new();
     if ui.region.is_some() {
         let b = icon_button(&icons.back).color(INK);
-        head.push(b.on_click(move |cx| cx.update(h, back)).into());
+        head.push(b.on_click(h.with(back)).into());
         // Android's back goes up a level too, instead of closing the app.
-        head.push(on_back(move |cx| cx.update(h, back)).into());
+        head.push(on_back(h.with(back)).into());
     }
     head.push(
         column([
@@ -564,12 +562,8 @@ fn days(
         let b = button(r).list_item().padding_xy(ROW_PAD, 10.0);
         let b = if is_open { b.color(TINT) } else { b };
         out.push(
-            b.on_click(move |cx| {
-                cx.update(h, move |u: &mut Ui| {
-                    u.day = if is_open { None } else { Some(day) }
-                })
-            })
-            .into(),
+            b.on_click(h.with(move |ui| ui.day = if is_open { None } else { Some(day) }))
+                .into(),
         );
         if is_open {
             out.push(hours(hourly.as_ref(), day, icons, words));
