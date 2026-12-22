@@ -6,8 +6,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
-dfui = "0.4.2"
-dfui-map = "0.4.2"
+dfui = "0.5"
+dfui-map = "0.5"
 serde_json = "1"
 flate2 = "1"
 ureq = "3.5"
@@ -16,6 +16,7 @@ ureq = "3.5"
 crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
+dfui-android-glue = "0.5"
 android_logger = "0.15"
 log = "0.4"
 
