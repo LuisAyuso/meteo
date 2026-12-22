@@ -14,7 +14,7 @@ use dfui::path::Point;
 use dfui::taffy::AlignItems;
 use dfui::widgets::{
     Styled, backdrop, button, column, icon, icon_button, on_back, row, scroll, segmented,
-    stateful_with, text, wait_bar, watch,
+    stateful_with, text, wait_bar, wait_text, watch,
 };
 use dfui::{App, Color, Element, EventCx, Font, Handle, PaintCx, Placer, Rect, Shape};
 use dfui_map::{MapBuilder, MapData, map};
@@ -542,7 +542,7 @@ fn days(
     words: &'static Words,
 ) -> Vec<Element> {
     let days = match f {
-        None => return vec![text(words.loading).color(MUTED).into()],
+        None => return vec![wait_text(words.loading).color(MUTED).into()],
         Some(Err(e)) => return vec![text(e).size(13.0).color(ERROR).into()],
         Some(Ok(days)) => days,
     };
@@ -610,7 +610,7 @@ fn day_cells(d: &Day, icons: &Icons) -> [Element; 4] {
 fn hours(hourly: Option<&forecast::Hourly>, day: i64, icons: &Icons, words: &Words) -> Element {
     let note = |s: &str, c: Color| -> Vec<Element> { vec![text(s).size(13.0).color(c).into()] };
     let rows: Vec<Element> = match hourly {
-        None => note(words.loading_hours, MUTED),
+        None => vec![wait_text(words.loading_hours).size(13.0).color(MUTED).into()],
         Some(Err(e)) => note(e, ERROR),
         Some(Ok(hours)) => {
             let rows: Vec<Element> = (hours.iter().filter(|h| h.day == day))
